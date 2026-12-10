@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { usePlaceSummary } from "@/components/weekend/place-summaries";
 import type { Place, PlaceKind } from "@/lib/weekend/types";
 
 const KIND_LABEL: Record<PlaceKind, string> = {
@@ -16,10 +17,13 @@ function shortDate(ymd: string) {
 }
 
 export function PlaceItem({ place, status, actions }: { place: Place; status?: ReactNode; actions?: ReactNode }) {
+  const summary = usePlaceSummary(place);
   return (
     <li aria-label={place.name} className="flex flex-col gap-3 border-b border-border py-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 flex-col gap-1.5">
         <p className="font-medium">{place.name}</p>
+        {place.area && <p className="text-xs text-muted-foreground">{place.area}</p>}
+        {summary && <p className="line-clamp-1 text-sm text-muted-foreground">{summary}</p>}
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <Badge variant="secondary">{KIND_LABEL[place.kind]}</Badge>
           <Badge variant="outline">{place.indoor ? "실내" : "야외"}</Badge>

@@ -147,6 +147,38 @@ describe("추천 API", () => {
     expect(body.places[0]).toMatchObject({ kind: "kidscafe", indoor: true });
   });
 
+  it("항목마다 주소에서 뽑은 시/구/동 위치를 주고, 키즈카페에는 시설 정보로 만든 한 줄 설명을 준다", async () => {
+    mockApis({
+      locationBasedList2: () =>
+        tourResponse([
+          tourItem({ contentid: "a", title: "올림픽공원", addr1: "경기도 수원시 권선구 효원로256번길 16 (권선동)" }),
+          tourItem({ contentid: "b", contenttypeid: "14", title: "서울 미술관", addr1: "서울특별시 강남구 테헤란로 지하538 (삼성동)" }),
+          tourItem({ contentid: "c", title: "주소만 있는 곳", addr1: "경기도 용인시 처인구 포곡읍 에버랜드로 199" }),
+        ]),
+      Kidscafe: () =>
+        kidscafeResponse([
+          {
+            BIZPLC_NM: "점프 키즈카페",
+            BSN_STATE_NM: "영업",
+            REFINE_WGS84_LAT: HOME.lat + 0.05,
+            REFINE_WGS84_LOGT: HOME.lng,
+            REFINE_ROADNM_ADDR: "경기도 의정부시 용민로 198, 월드 본 타워 지상3층 303호",
+            REFINE_LOTNO_ADDR: "경기도 의정부시 민락동 806 ",
+            TOT_FACLT_SCALE: 133.7,
+          },
+        ]),
+    });
+
+    const { body } = await call();
+    const byName = Object.fromEntries(body.places.map((p) => [p.name, p]));
+
+    expect(byName["올림픽공원"].area).toBe("수원시 권선구 권선동");
+    expect(byName["서울 미술관"].area).toBe("서울 강남구 삼성동");
+    expect(byName["주소만 있는 곳"].area).toBe("용인시 처인구 포곡읍");
+    expect(byName["점프 키즈카페"].area).toBe("의정부시 민락동");
+    expect(byName["점프 키즈카페"].summary).toBe("경기도 인허가 키즈카페 · 시설 면적 134㎡");
+  });
+
   it("이번 주말과 기간이 겹치는 행사를 다른 장소보다 먼저 두고, 겹치지 않는 행사는 뺀다", async () => {
     mockApis({
       locationBasedList2: () =>
