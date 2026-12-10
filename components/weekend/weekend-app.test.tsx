@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WeekendApp } from "@/components/weekend/weekend-app";
+
 import type { DayWeather, Place, RecommendationsResponse } from "@/lib/weekend/types";
 
 const THURSDAY = new Date("2026-12-10T00:00:00Z"); // 09:00 KST
@@ -55,6 +56,10 @@ function mockRecommendations(
 
 function saveHome() {
   localStorage.setItem("weekend:home", JSON.stringify({ lat: 37.26, lng: 127.03 }));
+}
+
+function region(name: string) {
+  return screen.getByRole("region", { name });
 }
 
 function card(name: string) {
@@ -141,6 +146,29 @@ describe("추천", () => {
     expect(await within(card("호수 공원")).findByText("호숫가를 따라 걷는 산책 공원이다.")).toBeInTheDocument();
     expect(card("점프 키즈카페")).toHaveTextContent("의정부시 민락동");
     expect(card("점프 키즈카페")).toHaveTextContent("경기도 인허가 키즈카페 · 시설 면적 134㎡");
+  });
+
+  it("행사와 주변 장소를 각각 끄고 켤 수 있다", async () => {
+    mockRecommendations(response());
+    await renderLoaded();
+    const recs = region("추천");
+    const events = within(recs).getByRole("button", { name: "행사" });
+    const nearby = within(recs).getByRole("button", { name: "주변 장소" });
+    expect(events).toHaveAttribute("aria-pressed", "true");
+    expect(nearby).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(events);
+    expect(events).toHaveAttribute("aria-pressed", "false");
+    expect(within(recs).queryByRole("listitem", { name: "겨울 빛 축제" })).not.toBeInTheDocument();
+    expect(within(recs).getByRole("listitem", { name: "호수 공원" })).toBeInTheDocument();
+
+    fireEvent.click(events);
+    fireEvent.click(nearby);
+    expect(within(recs).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["겨울 빛 축제"]);
+
+    fireEvent.click(events);
+    expect(within(recs).queryAllByRole("listitem")).toHaveLength(0);
+    expect(recs).toHaveTextContent("행사나 주변 장소를 켜면 추천을 볼 수 있습니다");
   });
 
   it("불러오는 동안 불러오는 중임을 보여준다", async () => {
@@ -290,12 +318,48 @@ describe("다녀온 곳", () => {
 
     fireEvent.click(within(card("호수 공원")).getByRole("button", { name: "다녀옴" }));
 
-    expect(screen.queryByRole("listitem", { name: "호수 공원" })).not.toBeInTheDocument();
+    expect(within(region("추천")).queryByRole("listitem", { name: "호수 공원" })).not.toBeInTheDocument();
+    expect(within(region("후보")).queryByRole("listitem", { name: "호수 공원" })).not.toBeInTheDocument();
     first.unmount();
 
     remount();
     await screen.findByRole("region", { name: "추천" });
-    expect(screen.queryByRole("listitem", { name: "호수 공원" })).not.toBeInTheDocument();
+    expect(within(region("추천")).queryByRole("listitem", { name: "호수 공원" })).not.toBeInTheDocument();
+  });
+
+  it("다녀온 곳을 목록으로 보여주고, 다녀옴을 취소하면 다시 추천되며 다시 열어도 유지된다", async () => {
+    mockRecommendations(response());
+    const first = await renderLoaded();
+    expect(screen.queryByRole("region", { name: "다녀온 곳" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(card("호수 공원")).getByRole("button", { name: "다녀옴" }));
+    fireEvent.click(within(card("동물원")).getByRole("button", { name: "다녀옴" }));
+
+    const visited = region("다녀온 곳");
+    expect(within(visited).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["호수 공원", "동물원"]);
+
+    fireEvent.click(within(visited).getByRole("button", { name: "호수 공원 다녀옴 취소" }));
+
+    expect(within(region("추천")).getByRole("listitem", { name: "호수 공원" })).toBeInTheDocument();
+    expect(within(region("다녀온 곳")).queryByRole("listitem", { name: "호수 공원" })).not.toBeInTheDocument();
+    first.unmount();
+
+    remount();
+    await screen.findByRole("region", { name: "추천" });
+    expect(within(region("추천")).getByRole("listitem", { name: "호수 공원" })).toBeInTheDocument();
+    expect(within(region("다녀온 곳")).getByRole("listitem", { name: "동물원" })).toBeInTheDocument();
+  });
+
+  it("예전 형식(장소 id만)으로 저장된 다녀온 곳도 이름을 찾아 보여주고 취소할 수 있다", async () => {
+    mockRecommendations(response());
+    localStorage.setItem("weekend:visited", JSON.stringify(["tour:1"]));
+    await renderLoaded();
+
+    const visited = region("다녀온 곳");
+    expect(within(visited).getByRole("listitem", { name: "호수 공원" })).toBeInTheDocument();
+    fireEvent.click(within(visited).getByRole("button", { name: "호수 공원 다녀옴 취소" }));
+
+    expect(within(region("추천")).getByRole("listitem", { name: "호수 공원" })).toBeInTheDocument();
   });
 
   it("오늘 갈 곳에서 다녀옴을 체크하면 오늘 갈 곳과 후보에서 사라진다", async () => {
@@ -308,6 +372,7 @@ describe("다녀온 곳", () => {
     fireEvent.click(within(today).getByRole("button", { name: "다녀옴" }));
 
     await waitFor(() => expect(screen.queryByRole("region", { name: "오늘 갈 곳" })).not.toBeInTheDocument());
-    expect(screen.queryByRole("listitem", { name: "어린이 박물관" })).not.toBeInTheDocument();
+    expect(within(region("오늘 정하기")).queryByRole("listitem", { name: "어린이 박물관" })).not.toBeInTheDocument();
+    expect(within(region("추천")).queryByRole("listitem", { name: "어린이 박물관" })).not.toBeInTheDocument();
   });
 });
