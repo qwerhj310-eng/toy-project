@@ -1,0 +1,323 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { HomeSetup } from "@/components/weekend/home-setup";
+import { PlaceItem } from "@/components/weekend/place-item";
+import { outingDay } from "@/lib/weekend/dates";
+import { STORAGE_KEYS, useStoredState } from "@/lib/weekend/storage";
+import type { DayWeather, Home, Place, RecommendationsResponse } from "@/lib/weekend/types";
+import { weatherMismatch } from "@/lib/weekend/weather";
+
+const MAX_CANDIDATES = 3;
+const PAGE_SIZE = 20;
+
+type TodayPick = { date: string; place: Place };
+type Load =
+  | { state: "loading" }
+  | { state: "error" }
+  | { state: "ready"; data: RecommendationsResponse };
+
+function weatherLine(day: DayWeather) {
+  if (!day.available) return "예보가 아직 없습니다";
+  const precip = day.precip === "rain" ? "비" : day.precip === "snow" ? "눈" : "비·눈 소식 없음";
+  return `${precip} · 최저 ${day.minTemp ?? "-"}° / 최고 ${day.maxTemp ?? "-"}°`;
+}
+
+function dayLabel(ymd: string, weekday: string) {
+  return `${weekday} ${Number(ymd.slice(4, 6))}/${Number(ymd.slice(6, 8))}`;
+}
+
+function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+  const id = `section-${title.replaceAll(" ", "-")}`;
+  return (
+    <section aria-labelledby={id}>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2 id={id}>{title}</h2>
+          </CardTitle>
+          {description && <CardDescription>{description}</CardDescription>}
+        </CardHeader>
+        <CardContent>{children}</CardContent>
+      </Card>
+    </section>
+  );
+}
+
+export function WeekendApp({ now: nowProp }: { now?: Date }) {
+  const [now] = useState(() => nowProp ?? new Date());
+  const [home, setHome, homeLoaded] = useStoredState<Home | null>(STORAGE_KEYS.home, null);
+  const [candidates, setCandidates] = useStoredState<Place[]>(STORAGE_KEYS.candidates, []);
+  const [visited, setVisited] = useStoredState<string[]>(STORAGE_KEYS.visited, []);
+  const [todayPick, setTodayPick] = useStoredState<TodayPick | null>(STORAGE_KEYS.today, null);
+  const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [reloadKey, setReloadKey] = useState(0);
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const [showMore, setShowMore] = useState(false);
+
+  const today = outingDay(now);
+
+  useEffect(() => {
+    if (!home) return;
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoad({ state: "loading" });
+    fetch(`/api/recommendations?lat=${home.lat}&lng=${home.lng}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return (await res.json()) as RecommendationsResponse;
+      })
+      .then((data) => !cancelled && setLoad({ state: "ready", data }))
+      .catch(() => !cancelled && setLoad({ state: "error" }));
+    return () => {
+      cancelled = true;
+    };
+  }, [home, reloadKey]);
+
+  const visitedIds = useMemo(() => new Set(visited), [visited]);
+  const activeCandidates = candidates.filter((p) => !visitedIds.has(p.id));
+  const chosen = todayPick && todayPick.date === today && !visitedIds.has(todayPick.place.id) ? todayPick.place : null;
+  const candidateIds = new Set(activeCandidates.map((p) => p.id));
+
+  const data = load.state === "ready" ? load.data : null;
+  const todayWeather = data?.weather.find((d) => d.date === today);
+  const recommendations = (data?.places ?? []).filter(
+    (p) => !visitedIds.has(p.id) && !candidateIds.has(p.id) && p.id !== chosen?.id
+  );
+  const full = activeCandidates.length >= MAX_CANDIDATES;
+  const allMismatch =
+    activeCandidates.length > 0 && activeCandidates.every((p) => weatherMismatch(p, todayWeather).length > 0);
+  const weatherFit = recommendations.filter((p) => weatherMismatch(p, todayWeather).length === 0);
+
+  function addCandidate(place: Place) {
+    setCandidates((prev) => (prev.length >= MAX_CANDIDATES || prev.some((p) => p.id === place.id) ? prev : [...prev, place]));
+  }
+  function removeCandidate(place: Place) {
+    setCandidates((prev) => prev.filter((p) => p.id !== place.id));
+  }
+  function markVisited(place: Place) {
+    setVisited((prev) => (prev.includes(place.id) ? prev : [...prev, place.id]));
+    setCandidates((prev) => prev.filter((p) => p.id !== place.id));
+    if (todayPick?.place.id === place.id) setTodayPick(null);
+  }
+  function chooseToday(place: Place) {
+    if (!today) return;
+    setTodayPick({ date: today, place });
+  }
+
+  const visitedButton = (place: Place) => (
+    <Button variant="ghost" size="sm" onClick={() => markVisited(place)}>
+      다녀옴
+    </Button>
+  );
+
+  if (!homeLoaded) return null;
+
+  return (
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-10">
+      <header className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">주말 어디가</h1>
+          <p className="text-sm text-muted-foreground">이번 주말, 아직 안 가 본 곳으로</p>
+        </div>
+        {home && (
+          <Button variant="outline" size="sm" onClick={() => setHome(null)}>
+            집 위치 바꾸기
+          </Button>
+        )}
+      </header>
+
+      {!home && <HomeSetup onSave={setHome} />}
+
+      {home && load.state === "loading" && (
+        <div className="flex flex-col gap-3" aria-busy="true">
+          <p className="text-sm text-muted-foreground">추천을 불러오는 중입니다</p>
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-48 w-full" />
+        </div>
+      )}
+
+      {home && load.state === "error" && (
+        <Alert variant="destructive">
+          <AlertTitle>추천을 불러오지 못했습니다</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            잠시 후 다시 시도해 주세요.
+            <Button size="sm" variant="outline" onClick={() => setReloadKey((k) => k + 1)}>
+              다시 불러오기
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {data && (
+        <>
+          {data.failedSources.length > 0 && (
+            <Alert role="alert">
+              <AlertTitle>일부 정보를 불러오지 못했습니다</AlertTitle>
+              <AlertDescription>다음 정보 없이 추천합니다: {data.failedSources.join(", ")}</AlertDescription>
+            </Alert>
+          )}
+
+          <Section title="이번 주말 날씨" description="집 위치 기준 10–17시 예보입니다.">
+            <ul className="flex flex-col gap-2 text-sm">
+              <li className="flex justify-between gap-4">
+                <span className="font-medium">{dayLabel(data.saturday, "토요일")}</span>
+                <span>{weatherLine(data.weather[0])}</span>
+              </li>
+              <li className="flex justify-between gap-4">
+                <span className="font-medium">{dayLabel(data.sunday, "일요일")}</span>
+                <span>{weatherLine(data.weather[1])}</span>
+              </li>
+            </ul>
+          </Section>
+
+          {chosen && (
+            <section aria-label="오늘 갈 곳">
+              <Card className="ring-2 ring-primary">
+                <CardHeader>
+                  <CardDescription>오늘 갈 곳</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ul>
+                    <PlaceItem place={chosen} actions={visitedButton(chosen)} />
+                  </ul>
+                </CardContent>
+              </Card>
+            </section>
+          )}
+
+          {today ? (
+            <Section title="오늘 정하기" description="후보마다 오늘 날씨가 맞는지 보고 하나를 정하세요.">
+              {activeCandidates.length === 0 ? (
+                <p className="text-sm text-muted-foreground">골라 둔 후보가 없습니다. 아래 추천에서 후보를 담아 주세요.</p>
+              ) : (
+                <ul>
+                  {activeCandidates.map((place) => {
+                    const reasons = weatherMismatch(place, todayWeather);
+                    return (
+                      <PlaceItem
+                        key={place.id}
+                        place={place}
+                        status={
+                          reasons.length ? (
+                            <Badge variant="destructive">날씨가 맞지 않음 · {reasons.join(", ")}</Badge>
+                          ) : (
+                            <Badge>날씨 맞음</Badge>
+                          )
+                        }
+                        actions={
+                          <>
+                            <Button size="sm" onClick={() => chooseToday(place)} disabled={chosen?.id === place.id}>
+                              오늘 갈 곳으로 정하기
+                            </Button>
+                            <Button variant="outline" size="sm" aria-label={`${place.name} 후보에서 빼기`} onClick={() => removeCandidate(place)}>
+                              빼기
+                            </Button>
+                            {visitedButton(place)}
+                          </>
+                        }
+                      />
+                    );
+                  })}
+                </ul>
+              )}
+              {allMismatch && (
+                <Button className="mt-4" variant="secondary" onClick={() => setShowMore(true)}>
+                  날씨에 맞는 추천 더 받기
+                </Button>
+              )}
+            </Section>
+          ) : (
+            <Section title="후보" description={`외출하는 날 아침에 이 중 하나를 정합니다. (${activeCandidates.length}/${MAX_CANDIDATES})`}>
+              {activeCandidates.length === 0 ? (
+                <p className="text-sm text-muted-foreground">아직 고른 후보가 없습니다.</p>
+              ) : (
+                <ul>
+                  {activeCandidates.map((place) => (
+                    <PlaceItem
+                      key={place.id}
+                      place={place}
+                      actions={
+                        <>
+                          <Button variant="outline" size="sm" aria-label={`${place.name} 후보에서 빼기`} onClick={() => removeCandidate(place)}>
+                            빼기
+                          </Button>
+                          {visitedButton(place)}
+                        </>
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+            </Section>
+          )}
+
+          {today && showMore && allMismatch && (
+            <Section title="날씨에 맞는 추천" description="오늘 날씨에 맞는 곳입니다.">
+              {weatherFit.length === 0 ? (
+                <p className="text-sm text-muted-foreground">오늘 날씨에 맞는 다른 장소가 없습니다.</p>
+              ) : (
+                <ul>
+                  {weatherFit.slice(0, 10).map((place) => (
+                    <PlaceItem
+                      key={place.id}
+                      place={place}
+                      actions={
+                        <Button size="sm" onClick={() => chooseToday(place)}>
+                          오늘 갈 곳으로 정하기
+                        </Button>
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+            </Section>
+          )}
+
+          <Section title="추천" description="이번 주말 행사를 먼저, 나머지는 가까운 순으로 보여줍니다.">
+            {full && <p className="mb-2 text-sm text-muted-foreground">후보는 {MAX_CANDIDATES}곳까지 고를 수 있습니다</p>}
+            {recommendations.length === 0 ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>40km 안에 추천할 곳이 없습니다</EmptyTitle>
+                  <EmptyDescription>집 위치를 확인하거나, 다녀온 곳이 많다면 다음 주말에 새 행사를 기다려 주세요.</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <>
+                <ul>
+                  {recommendations.slice(0, shown).map((place) => (
+                    <PlaceItem
+                      key={place.id}
+                      place={place}
+                      actions={
+                        <>
+                          <Button size="sm" onClick={() => addCandidate(place)} disabled={full}>
+                            후보에 담기
+                          </Button>
+                          {visitedButton(place)}
+                        </>
+                      }
+                    />
+                  ))}
+                </ul>
+                {recommendations.length > shown && (
+                  <Button className="mt-4 w-full" variant="outline" onClick={() => setShown((n) => n + PAGE_SIZE)}>
+                    더 보기 ({recommendations.length - shown}곳 남음)
+                  </Button>
+                )}
+              </>
+            )}
+          </Section>
+        </>
+      )}
+    </main>
+  );
+}
