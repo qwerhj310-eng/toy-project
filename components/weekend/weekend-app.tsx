@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Toggle } from "@/components/ui/toggle";
 import { HomeSetup } from "@/components/weekend/home-setup";
 import { PlaceItem } from "@/components/weekend/place-item";
 import { PlaceSummariesProvider } from "@/components/weekend/place-summaries";
@@ -352,11 +353,20 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
           <Section title="추천" description="이번 주말 행사를 먼저, 나머지는 가까운 순으로 보여줍니다.">
             <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="추천 종류">
               {KIND_FILTERS.map(({ kind, label }) => {
-                const on = !hiddenKinds.has(kind);
+                const count = recommendations.filter((p) => p.kind === kind).length;
                 return (
-                  <Button key={kind} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} onClick={() => toggleKind(kind)}>
+                  <Toggle
+                    key={kind}
+                    variant="chip"
+                    size="sm"
+                    pressed={!hiddenKinds.has(kind)}
+                    onPressedChange={() => toggleKind(kind)}
+                    aria-label={`${label} ${count}곳`}
+                    className="px-3"
+                  >
                     {label}
-                  </Button>
+                    <span className="tabular-nums opacity-80">{count}</span>
+                  </Toggle>
                 );
               })}
             </div>
