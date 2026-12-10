@@ -180,7 +180,7 @@ describe("추천", () => {
     await renderLoaded();
     const recs = region("추천");
     const names = () => within(recs).queryAllByRole("listitem").map((li) => li.getAttribute("aria-label"));
-    const toggle = (name: string) => within(recs).getByRole("button", { name });
+    const toggle = (name: string) => within(recs).getByRole("button", { name: new RegExp(`^${name} \\d+곳$`) });
     for (const name of ["행사", "관광지", "문화시설", "쇼핑", "키즈카페"]) {
       expect(toggle(name)).toHaveAttribute("aria-pressed", "true");
     }
@@ -202,6 +202,25 @@ describe("추천", () => {
 
     fireEvent.click(toggle("쇼핑"));
     expect(recs).toHaveTextContent("켜 둔 종류에 맞는 추천이 없습니다");
+  });
+
+  it("종류 버튼마다 지금 추천할 수 있는 장소 수를 보여주고, 다녀온 곳은 세지 않는다", async () => {
+    mockRecommendations(response());
+    await renderLoaded();
+    const recs = region("추천");
+    const label = (name: string) =>
+      within(recs).getByRole("button", { name: new RegExp(`^${name} `) }).getAttribute("aria-label");
+
+    expect(["행사", "관광지", "문화시설", "쇼핑", "키즈카페"].map(label)).toEqual([
+      "행사 1곳",
+      "관광지 3곳",
+      "문화시설 1곳",
+      "쇼핑 0곳",
+      "키즈카페 1곳",
+    ]);
+
+    fireEvent.click(within(card("호수 공원")).getByRole("button", { name: "다녀옴" }));
+    expect(label("관광지")).toBe("관광지 2곳");
   });
 
   it("불러오는 동안 불러오는 중임을 보여준다", async () => {
