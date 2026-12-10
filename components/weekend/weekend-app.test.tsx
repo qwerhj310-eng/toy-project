@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WeekendApp } from "@/components/weekend/weekend-app";
@@ -36,10 +37,18 @@ function response(over: Partial<RecommendationsResponse> = {}): RecommendationsR
   };
 }
 
-function mockRecommendations(body: RecommendationsResponse | Promise<never>) {
-  const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () =>
-    body instanceof Promise ? body : new Response(JSON.stringify(body), { status: 200 })
-  );
+function mockRecommendations(
+  body: RecommendationsResponse | Promise<never>,
+  summaries: Record<string, string> = {}
+) {
+  const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async (input) => {
+    if (String(input).startsWith("/api/place-summaries")) {
+      const ids = new URL(String(input), "http://localhost").searchParams.get("ids")?.split(",") ?? [];
+      const picked = Object.fromEntries(ids.filter((id) => summaries[id]).map((id) => [id, summaries[id]]));
+      return new Response(JSON.stringify({ summaries: picked }), { status: 200 });
+    }
+    return body instanceof Promise ? body : new Response(JSON.stringify(body), { status: 200 });
+  });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
@@ -108,6 +117,30 @@ describe("추천", () => {
     expect(card("점프 키즈카페")).toHaveTextContent("실내");
     expect(card("점프 키즈카페")).toHaveTextContent("3.4km");
     expect(card("호수 공원")).toHaveTextContent("야외");
+  });
+
+  it("항목마다 시/구/동 위치와 한 줄 설명을 보여준다", async () => {
+    mockRecommendations(
+      response({
+        places: [
+          { ...park, area: "수원시 권선구 권선동" },
+          { ...kidscafe, area: "의정부시 민락동", summary: "경기도 인허가 키즈카페 · 시설 면적 134㎡" },
+        ],
+      }),
+      { [park.id]: "호숫가를 따라 걷는 산책 공원이다." }
+    );
+    // next dev renders in StrictMode, which mounts effects twice.
+    render(
+      <StrictMode>
+        <WeekendApp now={THURSDAY} />
+      </StrictMode>
+    );
+    await screen.findByRole("region", { name: "추천" });
+
+    expect(card("호수 공원")).toHaveTextContent("수원시 권선구 권선동");
+    expect(await within(card("호수 공원")).findByText("호숫가를 따라 걷는 산책 공원이다.")).toBeInTheDocument();
+    expect(card("점프 키즈카페")).toHaveTextContent("의정부시 민락동");
+    expect(card("점프 키즈카페")).toHaveTextContent("경기도 인허가 키즈카페 · 시설 면적 134㎡");
   });
 
   it("불러오는 동안 불러오는 중임을 보여준다", async () => {

@@ -7,6 +7,10 @@ export type Place = {
   indoor: boolean;
   distanceKm: number;
   address?: string;
+  /** 시/구/동 such as "수원시 권선구 권선동". */
+  area?: string;
+  /** One-line description when the list data already has one (kids cafes). */
+  summary?: string;
   eventStart?: string;
   eventEnd?: string;
 };

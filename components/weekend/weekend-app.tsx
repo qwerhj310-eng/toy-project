@@ -10,6 +10,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { HomeSetup } from "@/components/weekend/home-setup";
 import { PlaceItem } from "@/components/weekend/place-item";
+import { PlaceSummariesProvider } from "@/components/weekend/place-summaries";
 import { outingDay } from "@/lib/weekend/dates";
 import { STORAGE_KEYS, useStoredState } from "@/lib/weekend/storage";
 import type { DayWeather, Home, Place, RecommendationsResponse } from "@/lib/weekend/types";
@@ -157,7 +158,7 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
       )}
 
       {data && (
-        <>
+        <PlaceSummariesProvider>
           {data.failedSources.length > 0 && (
             <Alert role="alert">
               <AlertTitle>일부 정보를 불러오지 못했습니다</AlertTitle>
@@ -318,7 +319,7 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
               </>
             )}
           </Section>
-        </>
+        </PlaceSummariesProvider>
       )}
     </main>
   );

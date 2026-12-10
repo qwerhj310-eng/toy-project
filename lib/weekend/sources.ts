@@ -1,6 +1,7 @@
 import { kstNowParts, previousDate } from "@/lib/weekend/dates";
 import { distanceKm, MAX_DISTANCE_KM, toKmaGrid } from "@/lib/weekend/geo";
 import type { Home, Place, PlaceKind } from "@/lib/weekend/types";
+import { areaFromAddress } from "@/lib/weekend/area";
 import type { ForecastItem } from "@/lib/weekend/weather";
 
 const TOUR_BASE = "https://apis.data.go.kr/B551011/KorService2";
@@ -110,6 +111,7 @@ export async function fetchTourPlaces(home: Home): Promise<Place[]> {
       ...type,
       distanceKm: km,
       address: item.addr1 || undefined,
+      area: areaFromAddress(item.addr1),
     });
   }
   return places;
@@ -135,6 +137,7 @@ export async function fetchWeekendEvents(home: Home, saturday: string, sunday: s
       indoor: false,
       distanceKm: km,
       address: item.addr1 || undefined,
+      area: areaFromAddress(item.addr1),
       eventStart: start,
       eventEnd: end,
     });
@@ -149,7 +152,15 @@ type KidscafeRow = {
   REFINE_WGS84_LOGT?: number | string | null;
   REFINE_ROADNM_ADDR?: string | null;
   REFINE_LOTNO_ADDR?: string | null;
+  TOT_FACLT_SCALE?: number | string | null;
 };
+
+function kidscafeSummary(row: KidscafeRow) {
+  const size = Number(row.TOT_FACLT_SCALE);
+  return Number.isFinite(size) && size > 0
+    ? `경기도 인허가 키즈카페 · 시설 면적 ${Math.round(size)}㎡`
+    : "경기도 인허가 키즈카페";
+}
 
 export async function fetchKidscafes(home: Home): Promise<Place[]> {
   const key = process.env.GG_DATA_API_KEY;
@@ -174,6 +185,8 @@ export async function fetchKidscafes(home: Home): Promise<Place[]> {
       indoor: true,
       distanceKm: km,
       address: address?.trim(),
+      area: areaFromAddress(row.REFINE_ROADNM_ADDR, row.REFINE_LOTNO_ADDR),
+      summary: kidscafeSummary(row),
     });
   }
   return places;
@@ -209,4 +222,25 @@ export async function fetchForecast(home: Home, now: Date): Promise<ForecastItem
   };
   if (json?.response?.header?.resultCode !== "00") throw new SourceError("KMA returned an error");
   return json.response.body?.items?.item ?? [];
+}
+
+const SUMMARY_MAX = 60;
+
+function firstSentence(overview: string) {
+  const text = overview
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+  const end = text.search(/[.!?](\s|$)/);
+  const sentence = end >= 0 ? text.slice(0, end + 1) : text;
+  return sentence.length > SUMMARY_MAX ? `${sentence.slice(0, SUMMARY_MAX)}…` : sentence;
+}
+
+/** One-line description from TourAPI's overview, or null when it has none. */
+export async function fetchTourSummary(contentId: string): Promise<string | null> {
+  const [item] = tourItems(await getJson(tourUrl("detailCommon2", { contentId }), DAY * 7));
+  const summary = item?.overview ? firstSentence(item.overview) : "";
+  return summary || null;
 }
