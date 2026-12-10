@@ -206,7 +206,9 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
                         key={place.id}
                         place={place}
                         status={
-                          reasons.length ? (
+                          !place.indoor && !todayWeather?.available ? (
+                            <Badge variant="outline">날씨 정보 없음</Badge>
+                          ) : reasons.length ? (
                             <Badge variant="destructive">날씨가 맞지 않음 · {reasons.join(", ")}</Badge>
                           ) : (
                             <Badge>날씨 맞음</Badge>

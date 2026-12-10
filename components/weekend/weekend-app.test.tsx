@@ -225,6 +225,19 @@ describe("외출하는 날", () => {
     expect(screen.getByRole("region", { name: "오늘 갈 곳" })).toHaveTextContent("어린이 박물관");
   });
 
+  it("오늘 예보를 불러오지 못하면 야외 후보를 날씨가 맞는다고 하지 않고 날씨 정보가 없다고 보여준다", async () => {
+    mockRecommendations(
+      response({ weather: [{ ...noSunday, date: "20261212" }, noSunday], failedSources: ["날씨"] })
+    );
+    pick(["호수 공원", "어린이 박물관"]);
+    await renderLoaded(SATURDAY);
+
+    const today = screen.getByRole("region", { name: "오늘 정하기" });
+    expect(within(today).getByRole("listitem", { name: "호수 공원" })).toHaveTextContent("날씨 정보 없음");
+    expect(within(today).getByRole("listitem", { name: "호수 공원" })).not.toHaveTextContent("날씨 맞음");
+    expect(within(today).getByRole("listitem", { name: "어린이 박물관" })).toHaveTextContent("날씨 맞음");
+  });
+
   it("평일에는 오늘 정하기를 보여주지 않는다", async () => {
     mockRecommendations(response());
     pick(["호수 공원"]);

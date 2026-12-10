@@ -16,7 +16,12 @@ const SNOW_PTY = new Set(["2", "3"]);
 
 export function summarizeDay(items: ForecastItem[], date: string): DayWeather {
   const day = items.filter((i) => i.fcstDate === date);
-  if (day.length === 0) {
+  const window = day.filter((i) => {
+    const t = Number(i.fcstTime);
+    return t >= OUTING_START && t <= OUTING_END;
+  });
+  // Without the outing hours, precipitation cannot be judged.
+  if (window.length === 0) {
     return { date, available: false, precip: null, minTemp: null, maxTemp: null };
   }
 
@@ -29,10 +34,6 @@ export function summarizeDay(items: ForecastItem[], date: string): DayWeather {
   const maxTemp = tmx[0] ?? (hourly.length ? Math.max(...hourly) : null);
 
   let precip: DayWeather["precip"] = null;
-  const window = day.filter((i) => {
-    const t = Number(i.fcstTime);
-    return t >= OUTING_START && t <= OUTING_END;
-  });
   for (const time of new Set(window.map((i) => i.fcstTime))) {
     const at = (category: string) => window.find((i) => i.fcstTime === time && i.category === category)?.fcstValue;
     const pty = at("PTY") ?? "0";
