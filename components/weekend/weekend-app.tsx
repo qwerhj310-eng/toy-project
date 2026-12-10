@@ -65,6 +65,7 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [shown, setShown] = useState(PAGE_SIZE);
   const [showMore, setShowMore] = useState(false);
+  const [editingHome, setEditingHome] = useState(false);
   const [showEvents, setShowEvents] = useState(true);
   const [showNearby, setShowNearby] = useState(true);
 
@@ -140,14 +141,23 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
           <h1 className="font-heading text-2xl font-semibold tracking-tight">주말 어디가</h1>
           <p className="text-sm text-muted-foreground">이번 주말, 아직 안 가 본 곳으로</p>
         </div>
-        {home && (
-          <Button variant="outline" size="sm" onClick={() => setHome(null)}>
+        {home && !editingHome && (
+          <Button variant="outline" size="sm" onClick={() => setEditingHome(true)}>
             집 위치 바꾸기
           </Button>
         )}
       </header>
 
-      {!home && <HomeSetup onSave={setHome} />}
+      {(!home || editingHome) && (
+        <HomeSetup
+          initial={home}
+          onSave={(next) => {
+            setHome(next);
+            setEditingHome(false);
+          }}
+          onCancel={home ? () => setEditingHome(false) : undefined}
+        />
+      )}
 
       {home && load.state === "loading" && (
         <div className="flex flex-col gap-3" aria-busy="true">
