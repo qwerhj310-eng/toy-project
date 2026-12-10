@@ -34,8 +34,8 @@ const festival: Place = {
   eventEnd: "20261213",
 };
 
-const rainySaturday: DayWeather = { date: "20261212", available: true, precip: "rain", minTemp: -3, maxTemp: 5 };
-const noSunday: DayWeather = { date: "20261213", available: false, precip: null, minTemp: null, maxTemp: null };
+const rainySaturday: DayWeather = { date: "20261212", available: true, precip: "rain", sky: "overcast", minTemp: -3, maxTemp: 5 };
+const noSunday: DayWeather = { date: "20261213", available: false, precip: null, sky: null, minTemp: null, maxTemp: null };
 
 function response(over: Partial<RecommendationsResponse> = {}): RecommendationsResponse {
   return {
@@ -233,6 +233,26 @@ describe("추천", () => {
     const weather = screen.getByRole("region", { name: "이번 주말 날씨" });
     expect(within(weather).getByText(/토요일/).closest("li")).toHaveTextContent("비 · 최저 -3° / 최고 5°");
     expect(within(weather).getByText(/일요일/).closest("li")).toHaveTextContent("예보가 아직 없습니다");
+  });
+
+  it("날씨를 아이콘으로 보여준다: 비·눈이 있으면 그 아이콘, 없으면 맑음·구름많음·흐림 아이콘", async () => {
+    const clearSunday: DayWeather = { date: "20261213", available: true, precip: null, sky: "clear", minTemp: -1, maxTemp: 7 };
+    mockRecommendations(response({ weather: [rainySaturday, clearSunday] }));
+    await renderLoaded();
+
+    const weather = screen.getByRole("region", { name: "이번 주말 날씨" });
+    const day = (label: RegExp) => within(weather).getByText(label).closest("li") as HTMLElement;
+    expect(within(day(/토요일/)).getByRole("img", { name: "비" })).toBeInTheDocument();
+    expect(within(day(/일요일/)).getByRole("img", { name: "맑음" })).toBeInTheDocument();
+    expect(day(/일요일/)).toHaveTextContent("맑음 · 최저 -1° / 최고 7°");
+  });
+
+  it("예보가 없는 날은 예보 없음 아이콘을 보여준다", async () => {
+    mockRecommendations(response());
+    await renderLoaded();
+
+    const weather = screen.getByRole("region", { name: "이번 주말 날씨" });
+    expect(within(within(weather).getByText(/일요일/).closest("li") as HTMLElement).getByRole("img", { name: "예보 없음" })).toBeInTheDocument();
   });
 });
 

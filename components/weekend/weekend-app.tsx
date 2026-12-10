@@ -1,5 +1,14 @@
 "use client";
 
+import {
+  CloudIcon,
+  CloudMidRainIcon,
+  CloudMidSnowIcon,
+  HelpCircleIcon,
+  Sun01Icon,
+  SunCloud02Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -35,10 +44,35 @@ type Load =
   | { state: "error" }
   | { state: "ready"; data: RecommendationsResponse };
 
+// Rain or snow decides the outing, so it wins over the sky.
+function weatherLook(day: DayWeather) {
+  if (!day.available) return { icon: HelpCircleIcon, label: "예보 없음" };
+  if (day.precip === "rain") return { icon: CloudMidRainIcon, label: "비" };
+  if (day.precip === "snow") return { icon: CloudMidSnowIcon, label: "눈" };
+  if (day.sky === "clear") return { icon: Sun01Icon, label: "맑음" };
+  if (day.sky === "partly") return { icon: SunCloud02Icon, label: "구름많음" };
+  if (day.sky === "overcast") return { icon: CloudIcon, label: "흐림" };
+  return { icon: HelpCircleIcon, label: "비·눈 소식 없음" };
+}
+
 function weatherLine(day: DayWeather) {
   if (!day.available) return "예보가 아직 없습니다";
-  const precip = day.precip === "rain" ? "비" : day.precip === "snow" ? "눈" : "비·눈 소식 없음";
-  return `${precip} · 최저 ${day.minTemp ?? "-"}° / 최고 ${day.maxTemp ?? "-"}°`;
+  return `${weatherLook(day).label} · 최저 ${day.minTemp ?? "-"}° / 최고 ${day.maxTemp ?? "-"}°`;
+}
+
+function WeatherDay({ label, day }: { label: string; day: DayWeather }) {
+  const look = weatherLook(day);
+  return (
+    <li className="flex items-center justify-between gap-4">
+      <span className="font-medium">{label}</span>
+      <span className="flex items-center gap-2">
+        <span role="img" aria-label={look.label} className="text-primary">
+          <HugeiconsIcon icon={look.icon} size={28} strokeWidth={1.8} aria-hidden="true" />
+        </span>
+        {weatherLine(day)}
+      </span>
+    </li>
+  );
 }
 
 function dayLabel(ymd: string, weekday: string) {
@@ -205,14 +239,8 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
 
           <Section title="이번 주말 날씨" description="집 위치 기준 10–17시 예보입니다.">
             <ul className="flex flex-col gap-2 text-sm">
-              <li className="flex justify-between gap-4">
-                <span className="font-medium">{dayLabel(data.saturday, "토요일")}</span>
-                <span>{weatherLine(data.weather[0])}</span>
-              </li>
-              <li className="flex justify-between gap-4">
-                <span className="font-medium">{dayLabel(data.sunday, "일요일")}</span>
-                <span>{weatherLine(data.weather[1])}</span>
-              </li>
+              <WeatherDay label={dayLabel(data.saturday, "토요일")} day={data.weather[0]} />
+              <WeatherDay label={dayLabel(data.sunday, "일요일")} day={data.weather[1]} />
             </ul>
           </Section>
 
