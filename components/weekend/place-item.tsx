@@ -23,7 +23,7 @@ export function PlaceItem({ place, status, actions }: { place: Place; status?: R
       <div className="flex min-w-0 flex-col gap-1.5">
         <p className="font-medium">{place.name}</p>
         {place.area && <p className="text-xs text-muted-foreground">{place.area}</p>}
-        {summary && <p className="line-clamp-1 text-sm text-muted-foreground">{summary}</p>}
+        {summary && <p className="line-clamp-2 text-xs text-muted-foreground">{summary}</p>}
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <Badge variant="secondary">{KIND_LABEL[place.kind]}</Badge>
           <Badge variant="outline">{place.indoor ? "실내" : "야외"}</Badge>

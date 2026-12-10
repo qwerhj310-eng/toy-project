@@ -224,23 +224,25 @@ export async function fetchForecast(home: Home, now: Date): Promise<ForecastItem
   return json.response.body?.items?.item ?? [];
 }
 
-const SUMMARY_MAX = 60;
-
-function firstSentence(overview: string) {
-  const text = overview
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;|&#160;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
-  const end = text.search(/[.!?](\s|$)/);
-  const sentence = end >= 0 ? text.slice(0, end + 1) : text;
-  return sentence.length > SUMMARY_MAX ? `${sentence.slice(0, SUMMARY_MAX)}…` : sentence;
+// About two lines of small text on a phone.
+const SUMMARY_MAX = 120;
+function shortSummary(overview: string) {
+  const text = overview.replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  const sentences = text.match(/[^.!?]+(?:[.!?]+|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
+  let summary = "";
+  for (const sentence of sentences) {
+    const next = summary ? `${summary} ${sentence}` : sentence;
+    if (next.length > SUMMARY_MAX) break;
+    summary = next;
+  }
+  if (summary) return summary;
+  const first = sentences[0] ?? text;
+  return first.length > SUMMARY_MAX ? `${first.slice(0, SUMMARY_MAX)}…` : first;
 }
 
 /** One-line description from TourAPI's overview, or null when it has none. */
 export async function fetchTourSummary(contentId: string): Promise<string | null> {
   const [item] = tourItems(await getJson(tourUrl("detailCommon2", { contentId }), DAY * 7));
-  const summary = item?.overview ? firstSentence(item.overview) : "";
+  const summary = item?.overview ? shortSummary(item.overview) : "";
   return summary || null;
 }
