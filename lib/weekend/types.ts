@@ -19,6 +19,8 @@ export type DayWeather = {
   date: string;
   available: boolean;
   precip: "rain" | "snow" | null;
+  /** Sky during the outing hours; null when the forecast has no SKY values. */
+  sky: "clear" | "partly" | "overcast" | null;
   minTemp: number | null;
   maxTemp: number | null;
 };

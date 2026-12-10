@@ -216,9 +216,28 @@ describe("추천 API", () => {
     const { body } = await call();
 
     expect(body.weather).toEqual([
-      { date: "20261212", available: true, precip: "rain", minTemp: -3, maxTemp: 5 },
-      { date: "20261213", available: false, precip: null, minTemp: null, maxTemp: null },
+      { date: "20261212", available: true, precip: "rain", sky: null, minTemp: -3, maxTemp: 5 },
+      { date: "20261213", available: false, precip: null, sky: null, minTemp: null, maxTemp: null },
     ]);
+  });
+
+  it("10–17시 하늘 상태(SKY 1 맑음, 3 구름많음, 4 흐림) 중 가장 많은 것을 그날 하늘로 주고, 같으면 더 흐린 쪽으로 본다", async () => {
+    mockApis({
+      getVilageFcst: () =>
+        kmaResponse([
+          forecast("20261212", "0900", "SKY", "4"),
+          forecast("20261212", "1000", "SKY", "1"),
+          forecast("20261212", "1100", "SKY", "1"),
+          forecast("20261212", "1200", "SKY", "3"),
+          forecast("20261212", "1800", "SKY", "4"),
+          forecast("20261213", "1000", "SKY", "1"),
+          forecast("20261213", "1100", "SKY", "4"),
+        ]),
+    });
+
+    const { body } = await call();
+
+    expect(body.weather.map((d) => d.sky)).toEqual(["clear", "overcast"]);
   });
 
   it("그날 10–17시 예보가 없으면 강수를 판단할 수 없으므로 예보가 없는 날로 본다", async () => {

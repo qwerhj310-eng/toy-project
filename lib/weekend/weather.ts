@@ -14,6 +14,24 @@ const COLD_MAX = 0;
 // PTY: 1 비, 2 비/눈, 3 눈, 4 소나기
 const SNOW_PTY = new Set(["2", "3"]);
 
+// SKY: 1 맑음, 3 구름많음, 4 흐림 (기상청 단기예보 코드값)
+const SKY_CODES: Record<string, NonNullable<DayWeather["sky"]>> = { "1": "clear", "3": "partly", "4": "overcast" };
+const SKY_ORDER = ["clear", "partly", "overcast"] as const;
+
+/** The most frequent sky in the window; a tie goes to the cloudier sky. */
+function outingSky(window: ForecastItem[]): DayWeather["sky"] {
+  const counts = new Map<NonNullable<DayWeather["sky"]>, number>();
+  for (const item of window) {
+    const sky = item.category === "SKY" ? SKY_CODES[item.fcstValue] : undefined;
+    if (sky) counts.set(sky, (counts.get(sky) ?? 0) + 1);
+  }
+  let best: DayWeather["sky"] = null;
+  for (const sky of SKY_ORDER) {
+    if ((counts.get(sky) ?? 0) > 0 && (counts.get(sky) ?? 0) >= (best ? (counts.get(best) ?? 0) : 0)) best = sky;
+  }
+  return best;
+}
+
 export function summarizeDay(items: ForecastItem[], date: string): DayWeather {
   const day = items.filter((i) => i.fcstDate === date);
   const window = day.filter((i) => {
@@ -22,7 +40,7 @@ export function summarizeDay(items: ForecastItem[], date: string): DayWeather {
   });
   // Without the outing hours, precipitation cannot be judged.
   if (window.length === 0) {
-    return { date, available: false, precip: null, minTemp: null, maxTemp: null };
+    return { date, available: false, precip: null, sky: null, minTemp: null, maxTemp: null };
   }
 
   const values = (category: string) =>
@@ -45,7 +63,7 @@ export function summarizeDay(items: ForecastItem[], date: string): DayWeather {
     }
   }
 
-  return { date, available: true, precip, minTemp, maxTemp };
+  return { date, available: true, precip, sky: outingSky(window), minTemp, maxTemp };
 }
 
 /** Why an outdoor place does not suit the day's weather. Indoor places always suit. */
