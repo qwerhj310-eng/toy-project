@@ -175,27 +175,33 @@ describe("추천", () => {
     expect(card("점프 키즈카페")).toHaveTextContent("경기도 인허가 키즈카페 · 시설 면적 134㎡");
   });
 
-  it("행사와 주변 장소를 각각 끄고 켤 수 있다", async () => {
+  it("행사와 주변 장소의 종류(관광지, 문화시설, 쇼핑, 키즈카페)를 각각 끄고 켤 수 있다", async () => {
     mockRecommendations(response());
     await renderLoaded();
     const recs = region("추천");
-    const events = within(recs).getByRole("button", { name: "행사" });
-    const nearby = within(recs).getByRole("button", { name: "주변 장소" });
-    expect(events).toHaveAttribute("aria-pressed", "true");
-    expect(nearby).toHaveAttribute("aria-pressed", "true");
+    const names = () => within(recs).queryAllByRole("listitem").map((li) => li.getAttribute("aria-label"));
+    const toggle = (name: string) => within(recs).getByRole("button", { name });
+    for (const name of ["행사", "관광지", "문화시설", "쇼핑", "키즈카페"]) {
+      expect(toggle(name)).toHaveAttribute("aria-pressed", "true");
+    }
 
-    fireEvent.click(events);
-    expect(events).toHaveAttribute("aria-pressed", "false");
-    expect(within(recs).queryByRole("listitem", { name: "겨울 빛 축제" })).not.toBeInTheDocument();
-    expect(within(recs).getByRole("listitem", { name: "호수 공원" })).toBeInTheDocument();
+    fireEvent.click(toggle("관광지"));
+    expect(toggle("관광지")).toHaveAttribute("aria-pressed", "false");
+    expect(names()).toEqual(["겨울 빛 축제", "점프 키즈카페", "어린이 박물관"]);
 
-    fireEvent.click(events);
-    fireEvent.click(nearby);
-    expect(within(recs).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["겨울 빛 축제"]);
+    fireEvent.click(toggle("행사"));
+    fireEvent.click(toggle("키즈카페"));
+    expect(names()).toEqual(["어린이 박물관"]);
 
-    fireEvent.click(events);
-    expect(within(recs).queryAllByRole("listitem")).toHaveLength(0);
-    expect(recs).toHaveTextContent("행사나 주변 장소를 켜면 추천을 볼 수 있습니다");
+    fireEvent.click(toggle("관광지"));
+    expect(names()).toEqual(["어린이 박물관", "호수 공원", "숲 체험원", "동물원"]);
+
+    for (const name of ["관광지", "문화시설", "쇼핑"]) fireEvent.click(toggle(name));
+    expect(names()).toHaveLength(0);
+    expect(recs).toHaveTextContent("보고 싶은 종류를 켜면 추천을 볼 수 있습니다");
+
+    fireEvent.click(toggle("쇼핑"));
+    expect(recs).toHaveTextContent("켜 둔 종류에 맞는 추천이 없습니다");
   });
 
   it("불러오는 동안 불러오는 중임을 보여준다", async () => {

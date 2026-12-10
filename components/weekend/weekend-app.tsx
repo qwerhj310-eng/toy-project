@@ -13,11 +13,18 @@ import { PlaceItem } from "@/components/weekend/place-item";
 import { PlaceSummariesProvider } from "@/components/weekend/place-summaries";
 import { outingDay } from "@/lib/weekend/dates";
 import { STORAGE_KEYS, useStoredState } from "@/lib/weekend/storage";
-import type { DayWeather, Home, Place, RecommendationsResponse } from "@/lib/weekend/types";
+import type { DayWeather, Home, Place, PlaceKind, RecommendationsResponse } from "@/lib/weekend/types";
 import { weatherMismatch } from "@/lib/weekend/weather";
 
 const MAX_CANDIDATES = 3;
 const PAGE_SIZE = 20;
+const KIND_FILTERS: { kind: PlaceKind; label: string }[] = [
+  { kind: "event", label: "행사" },
+  { kind: "tour", label: "관광지" },
+  { kind: "culture", label: "문화시설" },
+  { kind: "shopping", label: "쇼핑" },
+  { kind: "kidscafe", label: "키즈카페" },
+];
 
 type TodayPick = { date: string; place: Place };
 // Older saves kept only the id; newer ones keep the place so the list can show it.
@@ -66,8 +73,7 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
   const [shown, setShown] = useState(PAGE_SIZE);
   const [showMore, setShowMore] = useState(false);
   const [editingHome, setEditingHome] = useState(false);
-  const [showEvents, setShowEvents] = useState(true);
-  const [showNearby, setShowNearby] = useState(true);
+  const [hiddenKinds, setHiddenKinds] = useState<ReadonlySet<PlaceKind>>(() => new Set());
 
   const today = outingDay(now);
 
@@ -98,7 +104,8 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
   const recommendations = (data?.places ?? []).filter(
     (p) => !visitedIds.has(p.id) && !candidateIds.has(p.id) && p.id !== chosen?.id
   );
-  const shownRecommendations = recommendations.filter((p) => (p.kind === "event" ? showEvents : showNearby));
+  const shownRecommendations = recommendations.filter((p) => !hiddenKinds.has(p.kind));
+  const allHidden = hiddenKinds.size === KIND_FILTERS.length;
   const visitedPlaces = visited.map((entry) =>
     typeof entry === "string" ? (data?.places.find((p) => p.id === entry) ?? null) : entry
   );
@@ -117,6 +124,14 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
     setVisited((prev) => (prev.some((e) => visitedId(e) === place.id) ? prev : [...prev, place]));
     setCandidates((prev) => prev.filter((p) => p.id !== place.id));
     if (todayPick?.place.id === place.id) setTodayPick(null);
+  }
+  function toggleKind(kind: PlaceKind) {
+    setHiddenKinds((prev) => {
+      const next = new Set(prev);
+      if (next.has(kind)) next.delete(kind);
+      else next.add(kind);
+      return next;
+    });
   }
   function unmarkVisited(id: string) {
     setVisited((prev) => prev.filter((e) => visitedId(e) !== id));
@@ -307,17 +322,21 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
           )}
 
           <Section title="추천" description="이번 주말 행사를 먼저, 나머지는 가까운 순으로 보여줍니다.">
-            <div className="mb-3 flex gap-2" role="group" aria-label="추천 종류">
-              <Button size="sm" variant={showEvents ? "default" : "outline"} aria-pressed={showEvents} onClick={() => setShowEvents((v) => !v)}>
-                행사
-              </Button>
-              <Button size="sm" variant={showNearby ? "default" : "outline"} aria-pressed={showNearby} onClick={() => setShowNearby((v) => !v)}>
-                주변 장소
-              </Button>
+            <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="추천 종류">
+              {KIND_FILTERS.map(({ kind, label }) => {
+                const on = !hiddenKinds.has(kind);
+                return (
+                  <Button key={kind} size="sm" variant={on ? "default" : "outline"} aria-pressed={on} onClick={() => toggleKind(kind)}>
+                    {label}
+                  </Button>
+                );
+              })}
             </div>
             {full && <p className="mb-2 text-sm text-muted-foreground">후보는 {MAX_CANDIDATES}곳까지 고를 수 있습니다</p>}
-            {!showEvents && !showNearby ? (
-              <p className="text-sm text-muted-foreground">행사나 주변 장소를 켜면 추천을 볼 수 있습니다</p>
+            {allHidden ? (
+              <p className="text-sm text-muted-foreground">보고 싶은 종류를 켜면 추천을 볼 수 있습니다</p>
+            ) : shownRecommendations.length === 0 && recommendations.length > 0 ? (
+              <p className="text-sm text-muted-foreground">켜 둔 종류에 맞는 추천이 없습니다. 다른 종류를 켜 보세요.</p>
             ) : shownRecommendations.length === 0 ? (
               <Empty>
                 <EmptyHeader>
