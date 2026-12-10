@@ -20,6 +20,9 @@ const MAX_CANDIDATES = 3;
 const PAGE_SIZE = 20;
 
 type TodayPick = { date: string; place: Place };
+// Older saves kept only the id; newer ones keep the place so the list can show it.
+type VisitedEntry = string | Place;
+const visitedId = (entry: VisitedEntry) => (typeof entry === "string" ? entry : entry.id);
 type Load =
   | { state: "loading" }
   | { state: "error" }
@@ -56,12 +59,14 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
   const [now] = useState(() => nowProp ?? new Date());
   const [home, setHome, homeLoaded] = useStoredState<Home | null>(STORAGE_KEYS.home, null);
   const [candidates, setCandidates] = useStoredState<Place[]>(STORAGE_KEYS.candidates, []);
-  const [visited, setVisited] = useStoredState<string[]>(STORAGE_KEYS.visited, []);
+  const [visited, setVisited] = useStoredState<VisitedEntry[]>(STORAGE_KEYS.visited, []);
   const [todayPick, setTodayPick] = useStoredState<TodayPick | null>(STORAGE_KEYS.today, null);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
   const [shown, setShown] = useState(PAGE_SIZE);
   const [showMore, setShowMore] = useState(false);
+  const [showEvents, setShowEvents] = useState(true);
+  const [showNearby, setShowNearby] = useState(true);
 
   const today = outingDay(now);
 
@@ -82,7 +87,7 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
     };
   }, [home, reloadKey]);
 
-  const visitedIds = useMemo(() => new Set(visited), [visited]);
+  const visitedIds = useMemo(() => new Set(visited.map(visitedId)), [visited]);
   const activeCandidates = candidates.filter((p) => !visitedIds.has(p.id));
   const chosen = todayPick && todayPick.date === today && !visitedIds.has(todayPick.place.id) ? todayPick.place : null;
   const candidateIds = new Set(activeCandidates.map((p) => p.id));
@@ -91,6 +96,10 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
   const todayWeather = data?.weather.find((d) => d.date === today);
   const recommendations = (data?.places ?? []).filter(
     (p) => !visitedIds.has(p.id) && !candidateIds.has(p.id) && p.id !== chosen?.id
+  );
+  const shownRecommendations = recommendations.filter((p) => (p.kind === "event" ? showEvents : showNearby));
+  const visitedPlaces = visited.map((entry) =>
+    typeof entry === "string" ? (data?.places.find((p) => p.id === entry) ?? null) : entry
   );
   const full = activeCandidates.length >= MAX_CANDIDATES;
   const allMismatch =
@@ -104,9 +113,12 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
     setCandidates((prev) => prev.filter((p) => p.id !== place.id));
   }
   function markVisited(place: Place) {
-    setVisited((prev) => (prev.includes(place.id) ? prev : [...prev, place.id]));
+    setVisited((prev) => (prev.some((e) => visitedId(e) === place.id) ? prev : [...prev, place]));
     setCandidates((prev) => prev.filter((p) => p.id !== place.id));
     if (todayPick?.place.id === place.id) setTodayPick(null);
+  }
+  function unmarkVisited(id: string) {
+    setVisited((prev) => prev.filter((e) => visitedId(e) !== id));
   }
   function chooseToday(place: Place) {
     if (!today) return;
@@ -285,8 +297,18 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
           )}
 
           <Section title="추천" description="이번 주말 행사를 먼저, 나머지는 가까운 순으로 보여줍니다.">
+            <div className="mb-3 flex gap-2" role="group" aria-label="추천 종류">
+              <Button size="sm" variant={showEvents ? "default" : "outline"} aria-pressed={showEvents} onClick={() => setShowEvents((v) => !v)}>
+                행사
+              </Button>
+              <Button size="sm" variant={showNearby ? "default" : "outline"} aria-pressed={showNearby} onClick={() => setShowNearby((v) => !v)}>
+                주변 장소
+              </Button>
+            </div>
             {full && <p className="mb-2 text-sm text-muted-foreground">후보는 {MAX_CANDIDATES}곳까지 고를 수 있습니다</p>}
-            {recommendations.length === 0 ? (
+            {!showEvents && !showNearby ? (
+              <p className="text-sm text-muted-foreground">행사나 주변 장소를 켜면 추천을 볼 수 있습니다</p>
+            ) : shownRecommendations.length === 0 ? (
               <Empty>
                 <EmptyHeader>
                   <EmptyTitle>40km 안에 추천할 곳이 없습니다</EmptyTitle>
@@ -296,7 +318,7 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
             ) : (
               <>
                 <ul>
-                  {recommendations.slice(0, shown).map((place) => (
+                  {shownRecommendations.slice(0, shown).map((place) => (
                     <PlaceItem
                       key={place.id}
                       place={place}
@@ -311,14 +333,39 @@ export function WeekendApp({ now: nowProp }: { now?: Date }) {
                     />
                   ))}
                 </ul>
-                {recommendations.length > shown && (
+                {shownRecommendations.length > shown && (
                   <Button className="mt-4 w-full" variant="outline" onClick={() => setShown((n) => n + PAGE_SIZE)}>
-                    더 보기 ({recommendations.length - shown}곳 남음)
+                    더 보기 ({shownRecommendations.length - shown}곳 남음)
                   </Button>
                 )}
               </>
             )}
           </Section>
+
+          {visited.length > 0 && (
+            <Section title="다녀온 곳" description="다녀온 곳은 추천에서 빠집니다. 취소하면 다시 추천합니다.">
+              <ul>
+                {visited.map((entry, i) => {
+                  const id = visitedId(entry);
+                  const place = visitedPlaces[i];
+                  const name = place?.name ?? "이름을 알 수 없는 장소";
+                  const cancel = (
+                    <Button variant="outline" size="sm" aria-label={`${name} 다녀옴 취소`} onClick={() => unmarkVisited(id)}>
+                      다녀옴 취소
+                    </Button>
+                  );
+                  return place ? (
+                    <PlaceItem key={id} place={place} actions={cancel} />
+                  ) : (
+                    <li key={id} aria-label={name} className="flex items-center justify-between gap-2 border-b py-3 text-sm last:border-b-0">
+                      {name}
+                      {cancel}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Section>
+          )}
         </PlaceSummariesProvider>
       )}
     </main>
