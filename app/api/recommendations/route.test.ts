@@ -189,6 +189,17 @@ describe("추천 API", () => {
     ]);
   });
 
+  it("그날 10–17시 예보가 없으면 강수를 판단할 수 없으므로 예보가 없는 날로 본다", async () => {
+    mockApis({
+      getVilageFcst: () =>
+        kmaResponse([forecast("20261212", "1800", "TMP", "2"), forecast("20261212", "1800", "PTY", "0")]),
+    });
+
+    const { body } = await call();
+
+    expect(body.weather[0]).toMatchObject({ date: "20261212", available: false });
+  });
+
   it("외부 API 하나가 실패해도 나머지 추천은 주고, 불러오지 못한 정보를 알린다", async () => {
     mockApis({
       locationBasedList2: () => tourResponse([tourItem({ contentid: "a", title: "가까운 공원" })]),
