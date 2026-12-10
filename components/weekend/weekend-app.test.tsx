@@ -4,6 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WeekendApp } from "@/components/weekend/weekend-app";
 
+// The real map needs a canvas-capable browser; the test stands in a click at a known point.
+vi.mock("@/components/weekend/home-map", () => ({
+  HomeMap: ({ center, onPick }: { center: { lat: number; lng: number }; onPick: (p: { lat: number; lng: number }) => void }) => (
+    <div data-testid="home-map" data-center={`${center.lat},${center.lng}`}>
+      <button type="button" onClick={() => onPick({ lat: 37.2636, lng: 127.0286 })}>
+        지도에서 수원 찍기
+      </button>
+    </div>
+  ),
+}));
 import type { DayWeather, Place, RecommendationsResponse } from "@/lib/weekend/types";
 
 const THURSDAY = new Date("2026-12-10T00:00:00Z"); // 09:00 KST
@@ -93,8 +103,8 @@ describe("집 위치", () => {
     expect(screen.getByRole("heading", { name: "집 위치를 먼저 저장해 주세요" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "추천" })).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("위도"), { target: { value: "37.2636" } });
-    fireEvent.change(screen.getByLabelText("경도"), { target: { value: "127.0286" } });
+    expect(screen.getByRole("button", { name: "이 위치를 집으로 저장" })).toBeDisabled();
+    fireEvent.click(await screen.findByRole("button", { name: "지도에서 수원 찍기" }));
     fireEvent.click(screen.getByRole("button", { name: "이 위치를 집으로 저장" }));
 
     await screen.findByRole("region", { name: "추천" });
@@ -104,6 +114,23 @@ describe("집 위치", () => {
     remount();
     await screen.findByRole("region", { name: "추천" });
     expect(screen.queryByRole("heading", { name: "집 위치를 먼저 저장해 주세요" })).not.toBeInTheDocument();
+  });
+});
+
+describe("집 위치 바꾸기", () => {
+  beforeEach(saveHome);
+
+  it("저장한 위치를 중심으로 지도를 열고, 취소하면 원래 위치로 추천을 계속 보여준다", async () => {
+    mockRecommendations(response());
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole("button", { name: "집 위치 바꾸기" }));
+    expect(await screen.findByTestId("home-map")).toHaveAttribute("data-center", "37.26,127.03");
+
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    expect(screen.queryByTestId("home-map")).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("weekend:home")!)).toEqual({ lat: 37.26, lng: 127.03 });
+    expect(region("추천")).toBeInTheDocument();
   });
 });
 
